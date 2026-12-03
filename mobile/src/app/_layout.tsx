@@ -8,6 +8,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SWRConfig } from "swr";
+import { CrashBoundary } from "@/lib/crash"; // first: catches errors instead of closing the app
 import "@/lib/livekit-native"; // registers WebRTC globals for calls before anything else uses them
 import "@/lib/alert-web";
 import { fetcher } from "@/lib/api";
@@ -21,6 +22,7 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <CrashBoundary>
       <SafeAreaProvider>
         <SWRConfig
           value={{
@@ -40,6 +42,7 @@ export default function RootLayout() {
           </AuthProvider>
         </SWRConfig>
       </SafeAreaProvider>
+      </CrashBoundary>
     </GestureHandlerRootView>
   );
 }
