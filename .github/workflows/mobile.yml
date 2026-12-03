@@ -15,13 +15,13 @@ on:
       platform:
         description: Platform (build only)
         type: choice
-        options: [all, android, ios]
-        default: all
+        options: [android, ios, all]
+        default: android # iOS needs an Apple Developer account (see DEPLOYMENT.md 6.6)
       profile:
         description: EAS build profile / update channel
         type: choice
-        options: [production, preview]
-        default: production
+        options: [preview, production]
+        default: preview # preview = installable APK; production = store build (AAB)
       submit:
         description: Submit the build to Google Play / App Store Connect
         type: boolean
