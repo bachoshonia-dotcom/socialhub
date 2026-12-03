@@ -1,0 +1,108 @@
+# Runs on every pull request and every push to main: lint, type-check, migrate a throwaway
+# database, build the web app, check the mobile app and the Docker image.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Web — lint · types · migrations · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: socialhub
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/socialhub?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/socialhub?schema=public
+      JWT_SECRET: ci-only-secret-0123456789-abcdefghijklmnopqrstuvwxyz
+      APP_URL: http://localhost:3000
+      PUSH_DISABLED: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npx tsc --noEmit
+      - name: Apply migrations to a fresh database
+        run: npx prisma migrate deploy
+      - name: Schema drift check (migrations ⇔ schema.prisma)
+        run: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
+      - name: Seed (smoke test)
+        run: npm run db:seed
+      - name: Build
+        run: npm run build
+      - name: Start & health check
+        run: |
+          npm start -- -p 3000 &
+          for i in $(seq 1 30); do curl -fsS http://localhost:3000/api/health && exit 0; sleep 2; done
+          echo "app did not become healthy"; exit 1
+
+  mobile:
+    name: Mobile — types · lint · config
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - name: Type-check
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Resolve Expo config
+        run: npx expo config --type public > /dev/null
+        env:
+          EXPO_PUBLIC_API_URL: https://example.com
+      - name: Web bundle builds
+        run: npx expo export --platform web --output-dir /tmp/expo-web
+        env:
+          EXPO_PUBLIC_API_URL: https://example.com
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: socialhub:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

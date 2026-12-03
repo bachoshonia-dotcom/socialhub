@@ -1,0 +1,19 @@
+# keep the build context small and secrets out of image layers
+node_modules
+.next
+.git
+.github
+.env
+.env.*
+!.env.example
+mobile
+public/uploads/*
+!public/uploads/.gitkeep
+*.tsbuildinfo
+*.zip
+npm-debug.log*
+Dockerfile
+docker-compose*.yml
+.dockerignore
+README.md
+DEPLOYMENT.md

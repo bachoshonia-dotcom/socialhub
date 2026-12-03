@@ -1,0 +1,103 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * SocialHub design system (2026)
+ * Primary #1877F2 · Page #F0F2F5 · Cards white · Dark page #18191A / cards #242526
+ */
+@layer base {
+  :root {
+    --background: 220 16% 95%; /* #F0F2F5 */
+    --foreground: 220 18% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 220 18% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 18% 11%;
+    --primary: 214 89% 52%; /* #1877F2 */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 16% 94%;
+    --secondary-foreground: 220 18% 11%;
+    --muted: 220 16% 92%;
+    --muted-foreground: 220 9% 44%;
+    --accent: 220 16% 90%;
+    --accent-foreground: 220 18% 11%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 14% 89%;
+    --input: 220 14% 87%;
+    --ring: 214 89% 52%;
+    --radius: 1rem;
+  }
+  .dark {
+    --background: 210 4% 10%; /* #18191A */
+    --foreground: 220 14% 93%;
+    --card: 210 3% 15%; /* #242526 */
+    --card-foreground: 220 14% 93%;
+    --popover: 210 3% 15%;
+    --popover-foreground: 220 14% 93%;
+    --primary: 214 89% 58%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 2% 21%; /* #3A3B3C-ish */
+    --secondary-foreground: 220 14% 93%;
+    --muted: 210 2% 21%;
+    --muted-foreground: 215 8% 66%;
+    --accent: 210 2% 25%;
+    --accent-foreground: 220 14% 93%;
+    --destructive: 0 63% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 210 3% 22%;
+    --input: 210 3% 26%;
+    --ring: 214 89% 58%;
+  }
+  * { @apply border-border; }
+  html { -webkit-tap-highlight-color: transparent; }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01", "ss03";
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3 { @apply font-display tracking-tight; }
+  ::selection { @apply bg-brand/20; }
+  :focus-visible { @apply outline-none ring-2 ring-brand/60 ring-offset-2 ring-offset-background; }
+}
+
+@layer components {
+  /* Every card: rounded-2xl, soft shadow, gentle lift on hover (pointer devices only). */
+  .card {
+    @apply rounded-2xl border border-border/50 bg-card text-card-foreground shadow-soft transition-[transform,box-shadow] duration-300 ease-out;
+  }
+  @media (hover: hover) {
+    .card:hover { @apply -translate-y-0.5 shadow-lift; }
+    .card.card-static:hover, .card:has([data-state="open"]):hover { @apply translate-y-0 shadow-soft; }
+  }
+  /* Translucent glass surfaces (navbar, bottom nav, floating pills) */
+  .glass { @apply border-border/40 bg-card/75 backdrop-blur-xl backdrop-saturate-150; }
+
+  /* Shimmering skeleton */
+  .shimmer { @apply relative overflow-hidden bg-muted; }
+  .shimmer::after {
+    content: "";
+    @apply absolute inset-0 -translate-x-full animate-shimmer;
+    background: linear-gradient(90deg, transparent, hsl(var(--card) / 0.7), transparent);
+  }
+
+  /* Instagram-style gradient story ring */
+  .story-ring { @apply rounded-full bg-story-ring p-[2.5px]; }
+  .story-ring-seen { @apply rounded-full bg-border p-[2px]; }
+}
+
+@layer utilities {
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-thin::-webkit-scrollbar { width: 8px; }
+  .scrollbar-thin::-webkit-scrollbar-thumb { @apply rounded-full bg-transparent; }
+  .scrollbar-thin:hover::-webkit-scrollbar-thumb { @apply bg-muted-foreground/30; }
+  .hover-surface { @apply transition-colors hover:bg-secondary; }
+  .text-gradient { @apply bg-brand-gradient bg-clip-text text-transparent; }
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

@@ -1,0 +1,57 @@
+# Render Blueprint — https://render.com/docs/blueprint-spec
+# Render → New → Blueprint → pick this repository. It creates the web service below and asks for
+# every `sync: false` value. The database stays on Supabase (see DEPLOYMENT.md → part 1).
+services:
+  - type: web
+    name: socialhub
+    runtime: node
+    plan: free            # free instances sleep after ~15 min without traffic; "starter" stays awake
+    region: frankfurt     # keep it next to your Supabase region
+    branch: main
+    buildCommand: npm ci && npm run build
+    # applies pending migrations, then starts Next.js on $PORT (Render sets it)
+    startCommand: npx prisma migrate deploy && npm start
+    healthCheckPath: /api/health
+    buildFilter:
+      ignoredPaths:
+        - mobile/**
+        - "**/*.md"
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      # ── required ──
+      - key: DATABASE_URL         # Supabase Transaction pooler :6543 + ?pgbouncer=true&connection_limit=1
+        sync: false
+      - key: DIRECT_URL           # Supabase Session pooler :5432
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: NEXT_PUBLIC_DEMO_MODE
+        value: "false"
+      # APP_URL: leave unset to use the onrender.com address; set it once you add your own domain
+      # ── optional: Pusher (one instance works without it — built-in SSE is used) ──
+      - key: PUSHER_APP_ID
+        sync: false
+      - key: PUSHER_SECRET
+        sync: false
+      - key: NEXT_PUBLIC_PUSHER_KEY
+        sync: false
+      - key: NEXT_PUBLIC_PUSHER_CLUSTER
+        value: eu
+      # ── optional: Google login ──
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false

@@ -1,0 +1,60 @@
+import type { ExpoConfig } from "expo/config";
+
+/**
+ * Dynamic Expo config. Everything deployment-specific comes from env vars so the same code
+ * builds for dev, preview and production (see DEPLOYMENT.md → "Mobile app").
+ *   EXPO_PUBLIC_API_URL      — your deployed Next.js site, e.g. https://socialhub.vercel.app
+ *   EXPO_PUBLIC_PUSHER_KEY   — same as NEXT_PUBLIC_PUSHER_KEY on the web (optional)
+ *   EAS_PROJECT_ID           — printed by `eas init` (or paste it into EAS_PROJECT_ID_DEFAULT below)
+ */
+// Paste the project ID that `npx eas-cli@latest init` prints, so local CLI runs, EAS cloud builds and
+// CI all see the same value without extra env vars (it's not a secret).
+const EAS_PROJECT_ID_DEFAULT = "";
+const projectId = process.env.EAS_PROJECT_ID || EAS_PROJECT_ID_DEFAULT;
+
+const config: ExpoConfig = {
+  name: "SocialHub",
+  slug: "socialhub",
+  scheme: "socialhub",
+  version: "1.0.0",
+  orientation: "portrait",
+  icon: "./assets/icon.png",
+  userInterfaceStyle: "automatic",
+  ios: {
+    supportsTablet: true,
+    bundleIdentifier: process.env.IOS_BUNDLE_ID ?? "com.socialhub.app",
+    infoPlist: { ITSAppUsesNonExemptEncryption: false },
+  },
+  android: {
+    package: process.env.ANDROID_PACKAGE ?? "com.socialhub.app",
+    adaptiveIcon: {
+      backgroundColor: "#1877F2",
+      foregroundImage: "./assets/android-icon-foreground.png",
+      backgroundImage: "./assets/android-icon-background.png",
+      monochromeImage: "./assets/android-icon-monochrome.png",
+    },
+    // FCM credentials for push: download google-services.json from Firebase (DEPLOYMENT.md step M4)
+    googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? undefined,
+    predictiveBackGestureEnabled: false,
+  },
+  web: { favicon: "./assets/favicon.png", bundler: "metro", output: "single" },
+  plugins: [
+    "expo-router",
+    "expo-secure-store",
+    ["expo-image-picker", {
+      photosPermission: "SocialHub needs access to your photos so you can share them in posts and stories.",
+      cameraPermission: "SocialHub needs the camera so you can take photos for posts and stories.",
+      microphonePermission: false,
+    }],
+    ["expo-notifications", { color: "#1877F2", defaultChannel: "default" }],
+    ["expo-splash-screen", { image: "./assets/splash-icon.png", backgroundColor: "#1877F2", imageWidth: 160 }],
+  ],
+  experiments: { typedRoutes: false },
+  extra: {
+    apiUrl: process.env.EXPO_PUBLIC_API_URL,
+    ...(projectId ? { eas: { projectId } } : {}),
+  },
+  ...(projectId ? { updates: { url: `https://u.expo.dev/${projectId}` }, runtimeVersion: { policy: "appVersion" as const } } : {}),
+};
+
+export default config;

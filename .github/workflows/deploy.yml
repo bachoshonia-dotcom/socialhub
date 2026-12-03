@@ -1,0 +1,140 @@
+# Continuous deployment — runs after a push to main (and manually).
+#   1. migrate  → `prisma migrate deploy` against Supabase (secrets: DATABASE_URL, DIRECT_URL)
+#   2. vercel   → build & deploy to Vercel production   (secrets: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID)
+#   3. smoke    → GET <APP_URL>/api/health               (repository variable: APP_URL)
+#   4. image    → push the Docker image to ghcr.io/<owner>/<repo> (uses the built-in GITHUB_TOKEN)
+# Jobs whose secrets are missing are skipped, so the workflow is safe to merge before setup.
+# If you use Vercel's own Git integration instead of the CLI, leave VERCEL_TOKEN unset (see DEPLOYMENT.md).
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["mobile/**", "**/*.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # never interrupt a running migration/deploy
+
+permissions:
+  contents: read
+
+jobs:
+  config:
+    name: Check configuration
+    runs-on: ubuntu-latest
+    outputs:
+      db: ${{ steps.check.outputs.db }}
+      vercel: ${{ steps.check.outputs.vercel }}
+    steps:
+      - id: check
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          echo "db=$([ -n "$DIRECT_URL" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "vercel=$([ -n "$VERCEL_TOKEN" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  migrate:
+    name: Migrate database (Supabase)
+    needs: config
+    if: needs.config.outputs.db == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+
+  vercel:
+    name: Deploy to Vercel
+    needs: [config, migrate]
+    # run after a successful migration, or when DB secrets aren't configured (migrate skipped)
+    if: always() && needs.config.outputs.vercel == 'true' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.deploy.outputs.url }}
+    timeout-minutes: 20
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --global vercel@latest
+      - name: Pull Vercel project settings & production env vars
+        run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
+      - name: Build
+        run: vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
+      - name: Deploy
+        id: deploy
+        run: |
+          url=$(vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }})
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed: $url" >> "$GITHUB_STEP_SUMMARY"
+
+  smoke:
+    name: Smoke test
+    needs: vercel
+    if: vars.APP_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Health check
+        run: |
+          for i in $(seq 1 10); do
+            curl -fsS "${{ vars.APP_URL }}/api/health" && exit 0
+            sleep 6
+          done
+          echo "::error::${{ vars.APP_URL }}/api/health is not healthy"; exit 1
+      - name: Public pages respond
+        run: |
+          for p in /login /robots.txt /sitemap.xml /manifest.webmanifest; do
+            curl -fsS -o /dev/null -w "$p %{http_code}\n" "${{ vars.APP_URL }}$p"
+          done
+
+  image:
+    name: Publish Docker image (GHCR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            NEXT_PUBLIC_PUSHER_KEY=${{ vars.NEXT_PUBLIC_PUSHER_KEY }}
+            NEXT_PUBLIC_PUSHER_CLUSTER=${{ vars.NEXT_PUBLIC_PUSHER_CLUSTER || 'eu' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -1,0 +1,440 @@
+// SocialHub — database schema (Supabase / PostgreSQL)
+// Tables & columns are snake_case in the database (@@map / @map); Prisma fields are camelCase.
+// Security (RLS policies, grants) and counter triggers live in prisma/migrations/*_supabase_security/.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // Supabase: transaction pooler (port 6543, ?pgbouncer=true)
+  directUrl = env("DIRECT_URL") // Supabase: direct connection (port 5432) — used by migrations
+}
+
+// ───────────── Users & auth ─────────────
+
+model User {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String    @unique
+  passwordHash String?   @map("password_hash") // null for Google-only accounts
+  firstName    String    @map("first_name")
+  lastName     String    @map("last_name")
+  avatarUrl    String?   @map("avatar_url")
+  coverUrl     String?   @map("cover_url")
+  bio          String?
+  city         String?
+  job          String?
+  // extra profile fields used by the UI
+  hometown     String?
+  education    String?
+  relationship String?
+  birthday     DateTime? @db.Date
+  googleId     String?   @unique @map("google_id")
+  onboarded    Boolean   @default(false)
+  tokenVersion Int       @default(0) @map("token_version") // bump to invalidate all sessions
+  isAdmin      Boolean   @default(false) @map("is_admin") // access to /admin (never writable through the Supabase API)
+  bannedAt     DateTime? @map("banned_at") @db.Timestamptz(6) // banned users can't log in; sessions revoked
+  lastActiveAt DateTime  @default(now()) @map("last_active_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  posts              Post[]                    @relation("PostAuthor")
+  likes              Like[]
+  comments           Comment[]
+  savedPosts         SavedPost[]
+  hiddenPosts        HiddenPost[]
+  reports            Report[]
+  tags               PostTag[]
+  sentRequests       Friendship[]              @relation("Requester")
+  receivedRequests   Friendship[]              @relation("Receiver")
+  following          Follow[]                  @relation("Follower")
+  followers          Follow[]                  @relation("Following")
+  stories            Story[]
+  storyViews         StoryView[]
+  groupsOwned        Group[]
+  groupMemberships   GroupMember[]
+  conversations      ConversationParticipant[]
+  messages           Message[]
+  notifications      Notification[]            @relation("Recipient")
+  actedNotifications Notification[]            @relation("Actor")
+  pushTokens         PushToken[]
+  resolvedReports    Report[]                  @relation("ReportResolver")
+  listings           Listing[]
+  pagesOwned         Page[]
+  pageFollows        PageFollow[]
+  eventsHosted       Event[]
+  eventResponses     EventResponse[]
+
+  @@map("users")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email     String
+  tokenHash String   @unique @map("token_hash") // sha256 of the token; the raw token is only emailed
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+
+  @@map("password_reset_tokens")
+}
+
+// ───────────── Posts ─────────────
+
+model Post {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  content       String   @default("")
+  mediaUrls     String[] @default([]) @map("media_urls")
+  mediaType     String   @default("text") @map("media_type") // text | image | video
+  feeling       String?
+  location      String?
+  privacy       String   @default("public") // public | friends | only_me
+  likesCount    Int      @default(0) @map("likes_count") // maintained by trigger
+  commentsCount Int      @default(0) @map("comments_count") // maintained by trigger
+  groupId       String?  @map("group_id") @db.Uuid
+  pageId        String?  @map("page_id") @db.Uuid
+  sharedPostId  String?  @map("shared_post_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  author     User         @relation("PostAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  group      Group?       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  page       Page?        @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  sharedPost Post?        @relation("Shares", fields: [sharedPostId], references: [id], onDelete: SetNull)
+  shares     Post[]       @relation("Shares")
+  likes      Like[]
+  comments   Comment[]
+  saved      SavedPost[]
+  hidden     HiddenPost[]
+  reports    Report[]
+  tags       PostTag[]
+
+  @@index([createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([groupId])
+  @@map("posts")
+}
+
+model PostTag {
+  postId String @map("post_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@map("post_tags")
+}
+
+model Comment {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  postId    String    @map("post_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  parentId  String?   @map("parent_id") @db.Uuid
+  content   String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent    Comment?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Comment[] @relation("Replies")
+  likes     Like[]
+
+  @@index([postId, createdAt])
+  @@map("comments")
+}
+
+/// One table for post reactions AND comment likes (exactly one of post_id / comment_id is set).
+model Like {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  postId       String?  @map("post_id") @db.Uuid
+  commentId    String?  @map("comment_id") @db.Uuid
+  reactionType String   @default("LIKE") @map("reaction_type") // LIKE | LOVE | HAHA | WOW | SAD | ANGRY
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post         Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  comment      Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@unique([userId, commentId])
+  @@index([postId])
+  @@index([commentId])
+  @@map("likes")
+}
+
+model SavedPost {
+  userId    String   @map("user_id") @db.Uuid
+  postId    String   @map("post_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@map("saved_posts")
+}
+
+model HiddenPost {
+  userId String @map("user_id") @db.Uuid
+  postId String @map("post_id") @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post   @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@map("hidden_posts")
+}
+
+model Report {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  postId       String?   @map("post_id") @db.Uuid // null once the post was removed (the report stays as history)
+  postExcerpt  String?   @map("post_excerpt") // snapshot taken when reported
+  reason       String
+  status       String    @default("open") // open | resolved (post removed) | dismissed
+  resolvedAt   DateTime? @map("resolved_at") @db.Timestamptz(6)
+  resolvedById String?   @map("resolved_by") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post         Post?     @relation(fields: [postId], references: [id], onDelete: SetNull)
+  resolvedBy   User?     @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@map("reports")
+}
+
+/// Expo push tokens of the user's devices (mobile app).
+model PushToken {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  token      String   @unique
+  platform   String // ios | android
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastUsedAt DateTime @default(now()) @map("last_used_at") @db.Timestamptz(6)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
+}
+
+// ───────────── Social graph ─────────────
+
+/// One row per pair of users (enforced by a unique index on least/greatest in SQL).
+/// status: pending | accepted | blocked  (for "blocked", requester_id is the blocker)
+model Friendship {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requesterId String   @map("requester_id") @db.Uuid
+  receiverId  String   @map("receiver_id") @db.Uuid
+  status      String   @default("pending")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  requester   User     @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  receiver    User     @relation("Receiver", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, receiverId])
+  @@index([receiverId, status])
+  @@map("friendships")
+}
+
+model Follow {
+  followerId  String   @map("follower_id") @db.Uuid
+  followingId String   @map("following_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  follower    User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@map("follows")
+}
+
+// ───────────── Stories ─────────────
+
+model Story {
+  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  mediaUrl  String?     @map("media_url")
+  text      String?
+  textColor String      @default("#ffffff") @map("text_color")
+  bgColor   String      @default("#1877F2") @map("bg_color")
+  filter    String      @default("none")
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime    @default(dbgenerated("(now() + '24:00:00'::interval)")) @map("expires_at") @db.Timestamptz(6)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  views     StoryView[]
+
+  @@index([expiresAt])
+  @@map("stories")
+}
+
+model StoryView {
+  storyId   String   @map("story_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  liked     Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  story     Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([storyId, userId])
+  @@map("story_views")
+}
+
+// ───────────── Groups ─────────────
+
+model Group {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  description String        @default("")
+  coverUrl    String?       @map("cover_url")
+  privacy     String        @default("public") // public | private
+  ownerId     String        @map("owner_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  owner       User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members     GroupMember[]
+  posts       Post[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  groupId  String   @map("group_id") @db.Uuid
+  userId   String   @map("user_id") @db.Uuid
+  role     String   @default("member") // admin | member
+  status   String   @default("active") // active | pending (join request to a private group)
+  joinedAt DateTime @default(now()) @map("joined_at") @db.Timestamptz(6)
+  group    Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+  @@index([userId])
+  @@map("group_members")
+}
+
+// ───────────── Messenger ─────────────
+
+model Conversation {
+  id           String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  isGroup      Boolean                   @default(false) @map("is_group")
+  name         String?
+  imageUrl     String?                   @map("image_url")
+  createdAt    DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime                  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  conversationId String       @map("conversation_id") @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  lastReadAt     DateTime     @default(now()) @map("last_read_at") @db.Timestamptz(6)
+  typingAt       DateTime?    @map("typing_at") @db.Timestamptz(6)
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId String       @map("conversation_id") @db.Uuid
+  senderId       String       @map("sender_id") @db.Uuid
+  content        String       @default("")
+  imageUrl       String?      @map("image_url")
+  isRead         Boolean      @default(false) @map("is_read")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt(sort: Desc)])
+  @@map("messages")
+}
+
+// ───────────── Notifications ─────────────
+
+model Notification {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  actorId   String   @map("actor_id") @db.Uuid
+  type      String // reaction | comment | reply | comment_like | friend_request | friend_accept | tag | share | follow | group_join | story_like | page | event
+  postId    String?  @map("post_id") @db.Uuid
+  link      String?
+  text      String?
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  user      User     @relation("Recipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor     User     @relation("Actor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+// ───────────── Marketplace / Pages / Events ─────────────
+
+model Listing {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sellerId    String   @map("seller_id") @db.Uuid
+  title       String
+  description String   @default("")
+  price       Decimal  @db.Decimal(12, 2)
+  category    String
+  condition   String   @default("Used - Good")
+  location    String   @default("")
+  mediaUrls   String[] @default([]) @map("media_urls")
+  sold        Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  seller      User     @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@map("listings")
+}
+
+model Page {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  category    String
+  description String       @default("")
+  avatarUrl   String?      @map("avatar_url")
+  coverUrl    String?      @map("cover_url")
+  ownerId     String       @map("owner_id") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  follows     PageFollow[]
+  posts       Post[]
+
+  @@map("pages")
+}
+
+model PageFollow {
+  pageId    String  @map("page_id") @db.Uuid
+  userId    String  @map("user_id") @db.Uuid
+  liked     Boolean @default(false)
+  following Boolean @default(true)
+  page      Page    @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([pageId, userId])
+  @@map("page_follows")
+}
+
+model Event {
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  title       String
+  description String          @default("")
+  coverUrl    String?         @map("cover_url")
+  location    String          @default("")
+  startsAt    DateTime        @map("starts_at") @db.Timestamptz(6)
+  hostId      String          @map("host_id") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  host        User            @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  responses   EventResponse[]
+
+  @@map("events")
+}
+
+model EventResponse {
+  eventId String @map("event_id") @db.Uuid
+  userId  String @map("user_id") @db.Uuid
+  status  String // going | interested
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, userId])
+  @@map("event_responses")
+}
