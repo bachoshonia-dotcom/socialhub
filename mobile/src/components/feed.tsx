@@ -15,11 +15,13 @@ export function Feed({ query, header, empty }: { query: string; header?: React.R
     i > 0 && !prev?.nextCursor ? null : `/api/posts${query}${i ? `${sep}cursor=${prev!.nextCursor}` : ""}`,
   );
   useEffect(() => onFeedsStale(() => { mutate(); }), [mutate]);
-  const posts = data?.flatMap((p) => p.items) ?? [];
-  const hasMore = !!data?.[data.length - 1]?.nextCursor;
+  // a page can be missing from the cache (e.g. right after login/logout clears it) — skip it, don't crash
+  const pages = (data ?? []).filter((p): p is Page<Post> => !!p && Array.isArray(p.items));
+  const posts = pages.flatMap((p) => p.items).filter(Boolean);
+  const hasMore = !!pages[pages.length - 1]?.nextCursor;
 
-  const update = useCallback((p: Post) => mutate((pages) => pages?.map((pg) => ({ ...pg, items: pg.items.map((x) => (x.id === p.id ? p : x)) })), { revalidate: false }), [mutate]);
-  const remove = useCallback((id: string) => mutate((pages) => pages?.map((pg) => ({ ...pg, items: pg.items.filter((x) => x.id !== id) })), { revalidate: false }), [mutate]);
+  const update = useCallback((p: Post) => mutate((pages) => pages?.map((pg) => (!pg?.items ? pg : { ...pg, items: pg.items.map((x) => (x?.id === p.id ? p : x)) })), { revalidate: false }), [mutate]);
+  const remove = useCallback((id: string) => mutate((pages) => pages?.map((pg) => (!pg?.items ? pg : { ...pg, items: pg.items.filter((x) => x?.id !== id) })), { revalidate: false }), [mutate]);
   const render: ListRenderItem<Post> = useCallback(({ item }) => <PostCard post={item} onChange={update} onRemove={remove} />, [update, remove]);
 
   return (
