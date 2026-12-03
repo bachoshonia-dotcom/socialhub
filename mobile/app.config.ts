@@ -15,6 +15,7 @@ const projectId = process.env.EAS_PROJECT_ID || EAS_PROJECT_ID_DEFAULT;
 const config: ExpoConfig = {
   name: "SocialHub",
   slug: "socialhub",
+  owner: "bacho1s-team", // Expo account that owns the EAS project
   scheme: "socialhub",
   version: "1.0.0",
   orientation: "portrait",
