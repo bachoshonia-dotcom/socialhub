@@ -91,7 +91,7 @@ export function Loading() {
 export function IconButton({ name, onPress, label, badge, color }: { name: keyof typeof Ionicons.glyphMap; onPress: () => void; label: string; badge?: number; color?: string }) {
   const c = useColors();
   return (
-    <Pressable onPress={onPress} accessibilityLabel={label} hitSlop={8} style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: c.secondary, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.92 : 1 }] })}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={8} style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: c.secondary, alignItems: "center", justifyContent: "center", transform: [{ scale: pressed ? 0.92 : 1 }] })}>
       <Ionicons name={name} size={21} color={color ?? c.text} />
       {!!badge && <View style={styles.badge}><Text style={styles.badgeText}>{badge > 9 ? "9+" : badge}</Text></View>}
     </Pressable>

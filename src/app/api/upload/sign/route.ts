@@ -17,7 +17,8 @@ const IMAGE_TRANSFORMATION = "c_limit,h_2560,w_2560";
 export const POST = route(async ({ req, userId }) => {
   if (!configured) return { direct: false };
   const { kind } = (await req.json().catch(() => ({}))) as { kind?: string };
-  const resourceType = kind === "video" ? "video" : "image";
+  // Cloudinary keeps audio (voice messages) under the "video" resource type
+  const resourceType = kind === "video" || kind === "audio" ? "video" : "image";
   rateLimit(`upload:${userId}`, 60, 60 * 60_000);
 
   const params: Record<string, string | number> = { folder: `socialhub/${userId}`, timestamp: Math.round(Date.now() / 1000) };

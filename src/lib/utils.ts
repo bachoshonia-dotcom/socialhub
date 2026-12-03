@@ -56,8 +56,14 @@ export function friendAction(action: FriendAction, userId: string) {
 }
 
 /** Sends a message to a conversation, or to a user (creates the direct chat if needed). */
-export function sendMessage(to: { conversationId: string } | { recipientId: string }, content: string, imageUrl?: string | null, clientId?: string) {
-  return api<{ id: string; conversationId: string }>("/api/messages", "POST", { ...to, content, imageUrl: imageUrl ?? null, clientId });
+export function sendMessage(
+  to: { conversationId: string } | { recipientId: string },
+  content: string,
+  imageUrl?: string | null,
+  clientId?: string,
+  voice?: { audioUrl: string; audioDuration: number },
+) {
+  return api<{ id: string; conversationId: string }>("/api/messages", "POST", { ...to, content, imageUrl: imageUrl ?? null, clientId, ...voice });
 }
 
 export async function logout() {

@@ -32,7 +32,7 @@ export function MessageToast({ m, onOpen }: { m: Message; onOpen: () => void }) 
       <UserAvatar user={m.sender} className="h-12 w-12" />
       <span className="min-w-0">
         <span className="block text-sm font-semibold">{m.sender.name}</span>
-        <span className="line-clamp-2 text-sm text-muted-foreground">{m.content || "📷 Sent a photo"}</span>
+        <span className="line-clamp-2 text-sm text-muted-foreground">{m.content || (m.audioUrl ? "🎤 Voice message" : "📷 Sent a photo")}</span>
       </span>
     </button>
   );

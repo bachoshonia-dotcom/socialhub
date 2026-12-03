@@ -4,6 +4,7 @@ import { ChatDock } from "@/components/chat/chat-dock";
 import { PullToRefresh } from "@/components/motion/pull-to-refresh";
 import { LazyOverlays } from "@/components/layout/lazy-overlays";
 import { RealtimeProvider } from "@/components/realtime/realtime-provider";
+import { CallManager } from "@/components/calls/call-manager";
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -16,6 +17,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
       <MobileNav />
       <ChatDock />
       <LazyOverlays />
+      <CallManager />
     </>
   );
 }

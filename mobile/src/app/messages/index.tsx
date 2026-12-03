@@ -38,7 +38,7 @@ export default function Chats() {
         const other = cv.participants.find((p) => p.id !== me?.id) ?? cv.participants[0];
         const online = !cv.isGroup && !!other?.lastActiveAt && now - new Date(other.lastActiveAt).getTime() < ONLINE_MS;
         const last = cv.lastMessage;
-        const preview = last ? `${last.senderId === me?.id ? "You: " : ""}${last.content || "📷 Photo"}` : "Say hi 👋";
+        const preview = last ? `${last.senderId === me?.id ? "You: " : ""}${last.content || (last.audioUrl ? "🎤 Voice message" : "📷 Photo")}` : "Say hi 👋";
         return (
           <Pressable onPress={() => router.push(`/messages/${cv.id}`)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: pressed ? c.secondary : "transparent" })}>
             <Avatar user={cv.isGroup ? { name: cv.name, avatarUrl: cv.imageUrl } : other} size={56} online={online} />

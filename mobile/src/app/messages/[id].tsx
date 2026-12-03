@@ -6,12 +6,14 @@ import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import useSWR, { useSWRConfig } from "swr";
 import { api, media, upload } from "@/lib/api";
+import { useCalls } from "@/lib/calls";
 import { useAuth } from "@/lib/auth";
 import { pickMedia } from "@/lib/pick";
 import { subscribe } from "@/lib/realtime";
 import { useColors } from "@/lib/theme";
 import type { Conversation, Message } from "@/lib/types";
-import { Avatar } from "@/components/ui";
+import { Avatar, IconButton } from "@/components/ui";
+import { VoicePlayer, VoiceRecorder } from "@/components/voice";
 
 type Detail = Conversation & { seenMessageId: string | null }; // participants = the other people
 
@@ -28,6 +30,8 @@ export default function Thread() {
   const [text, setText] = useState("");
   const [typing, setTyping] = useState<string | null>(null);
   const [seenAt, setSeenAt] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const calls = useCalls();
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const lastTypingSent = useRef(0);
   const lastMsgFrom = useRef<Record<string, number>>({});
@@ -45,8 +49,15 @@ export default function Thread() {
           </View>
         </Pressable>
       ),
+      headerRight: () =>
+        calls.enabled && conv && !conv.isGroup && other ? (
+          <View style={{ flexDirection: "row", gap: 4 }}>
+            <IconButton name="call" label="Start a voice call" color={c.brand} onPress={() => calls.startCall(id, false)} />
+            <IconButton name="videocam" label="Start a video call" color={c.brand} onPress={() => calls.startCall(id, true)} />
+          </View>
+        ) : null,
     });
-  }, [nav, conv, other, typing, c]);
+  }, [nav, conv, other, typing, c, calls, id]);
 
   const markRead = useCallback(() => {
     api(`/api/conversations/${id}/read`, "POST").then(() => globalMutate("/api/me/badges")).catch(() => {});
@@ -98,6 +109,11 @@ export default function Thread() {
       mutate((cur) => ({ items: (cur?.items ?? []).filter((x) => x.id !== clientId) }), { revalidate: false });
     }
   }
+  async function sendVoice(file: { uri: string; mimeType: string; fileName: string }, seconds: number) {
+    const [audioUrl] = await upload([file]);
+    await api("/api/messages", "POST", { conversationId: id, content: "", audioUrl, audioDuration: seconds });
+    mutate();
+  }
   async function photo(src: "camera" | "library") {
     const [p] = await pickMedia(src);
     if (p) send("", null, p.uri);
@@ -130,7 +146,10 @@ export default function Thread() {
             <View style={{ alignItems: mine ? "flex-end" : "flex-start", opacity: pending ? 0.6 : 1 }}>
               {showName && <Text style={{ color: c.muted, fontSize: 12, marginLeft: 12, marginTop: 6 }}>{m.sender.name}</Text>}
               {m.imageUrl && <Image alt="" source={media(m.imageUrl)} style={{ width: 220, height: 220, borderRadius: 18, marginVertical: 2 }} contentFit="cover" />}
-              {!!m.content && (
+              {!!m.audioUrl && <VoicePlayer src={m.audioUrl} duration={m.audioDuration} mine={mine} />}
+              {m.call ? (
+                <CallLog m={m} meId={me?.id} onCallBack={calls.enabled && !conv?.isGroup ? (video) => calls.startCall(id, video) : undefined} />
+              ) : !!m.content && (
                 <View style={{ maxWidth: "78%", backgroundColor: mine ? c.brand : c.secondary, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9 }}>
                   <Text style={{ color: mine ? "#fff" : c.text, fontSize: 16 }}>{m.content}</Text>
                 </View>
@@ -140,8 +159,10 @@ export default function Thread() {
         }}
       />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, paddingTop: 8, paddingBottom: insets.bottom + 8, borderTopWidth: 1, borderTopColor: c.border }}>
-        <Pressable onPress={() => photo("camera")} accessibilityLabel="Take photo" hitSlop={6}><Ionicons name="camera" size={25} color={c.brand} /></Pressable>
-        <Pressable onPress={() => photo("library")} accessibilityLabel="Send photo" hitSlop={6}><Ionicons name="image" size={24} color={c.brand} /></Pressable>
+        {!recording && <Pressable onPress={() => photo("camera")} accessibilityLabel="Take photo" hitSlop={6}><Ionicons name="camera" size={25} color={c.brand} /></Pressable>}
+        {!recording && <Pressable onPress={() => photo("library")} accessibilityLabel="Send photo" hitSlop={6}><Ionicons name="image" size={24} color={c.brand} /></Pressable>}
+        {!text.trim() && <VoiceRecorder onSend={sendVoice} onRecordingChange={setRecording} />}
+        {!recording && <>
         <TextInput value={text} onChangeText={onChange} placeholder="Aa" placeholderTextColor={c.muted} multiline
           style={{ flex: 1, color: c.text, backgroundColor: c.secondary, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, maxHeight: 120, fontSize: 16 }} />
         {text.trim() ? (
@@ -149,7 +170,33 @@ export default function Thread() {
         ) : (
           <Pressable onPress={() => send("👍")} accessibilityLabel="Send a like" hitSlop={6}><Ionicons name="thumbs-up" size={26} color={c.brand} /></Pressable>
         )}
+        </>}
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+/** Call log entry ("Missed video call", "Voice call · 3:12") with a call-back button. */
+function CallLog({ m, meId, onCallBack }: { m: Message; meId?: string; onCallBack?: (video: boolean) => void }) {
+  const c = useColors();
+  const call = m.call!;
+  const outgoing = call.callerId === meId;
+  const missed = (call.status === "missed" || call.status === "declined") && !outgoing;
+  const label = outgoing && call.status === "missed" ? `${call.video ? "Video" : "Voice"} call · No answer` : m.content;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: c.secondary, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 9, maxWidth: "88%" }}>
+      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: missed ? "#EF4444" : c.border }}>
+        <Ionicons name={call.video ? "videocam" : "call"} size={17} color={missed ? "#fff" : c.text} />
+      </View>
+      <View style={{ flexShrink: 1 }}>
+        <Text style={{ color: c.text, fontWeight: "700", fontSize: 15 }}>{label}</Text>
+        <Text style={{ color: c.muted, fontSize: 12 }}>{new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text>
+      </View>
+      {onCallBack && (
+        <Pressable onPress={() => onCallBack(call.video)} accessibilityRole="button" accessibilityLabel="Call back" style={{ backgroundColor: c.card, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 }}>
+          <Text style={{ color: c.text, fontWeight: "700" }}>Call back</Text>
+        </Pressable>
+      )}
+    </View>
   );
 }

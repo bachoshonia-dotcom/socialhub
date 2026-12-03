@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_VOICE_SECONDS } from "./media-limits";
 import { REACTIONS } from "./constants";
 
 // ─── primitives ───
@@ -117,10 +118,13 @@ export const sendMessageSchema = z
     recipientId: uuid.optional(),
     content: trimmed(5000).default(""),
     imageUrl: url.optional().nullable(),
+    audioUrl: url.optional().nullable(),
+    audioDuration: z.number().int().min(0).max(MAX_VOICE_SECONDS).optional().nullable(),
     clientId: z.string().max(64).optional(),
   })
   .refine((m) => m.conversationId || m.recipientId, { message: "conversationId or recipientId is required" })
-  .refine((m) => m.content || m.imageUrl, { message: "Message can't be empty" });
+  .refine((m) => m.content || m.imageUrl || m.audioUrl, { message: "Message can't be empty" });
+export const startCallSchema = z.object({ conversationId: uuid, video: z.boolean().default(false) });
 export const messagesQuery = z.object({
   conversationId: uuid,
   before: z.string().datetime().optional(),

@@ -4,7 +4,7 @@ import path from "path";
 import crypto from "crypto";
 import { route, badRequest, ApiError } from "@/lib/api";
 import { rateLimit } from "@/lib/rate-limit";
-import { IMAGE_TYPES, VIDEO_TYPES, MAX_FILES, checkMediaFile } from "@/lib/media-limits";
+import { MAX_FILES, checkMediaFile, extensionFor, mediaKind } from "@/lib/media-limits";
 
 const useCloudinary = Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET);
 if (useCloudinary) {
@@ -39,7 +39,8 @@ export const POST = route(async ({ req, userId }) => {
   const urls: string[] = [];
   for (const file of files) {
     const buffer = Buffer.from(await file.arrayBuffer());
-    const isVideo = file.type in VIDEO_TYPES;
+    const kind = mediaKind(file.type);
+    const isVideo = kind !== "image"; // Cloudinary stores audio under the "video" resource type
     if (useCloudinary) {
       const res = await new Promise<{ secure_url: string }>((resolve, reject) => {
         cloudinary.uploader
@@ -48,7 +49,7 @@ export const POST = route(async ({ req, userId }) => {
               folder: `socialhub/${userId}`,
               resource_type: isVideo ? "video" : "image",
               // don't keep 48-megapixel originals: cap at 2560px; delivery sizes come from f_auto/q_auto/w_ (src/lib/image.ts)
-              ...(isVideo ? {} : { transformation: [{ width: 2560, height: 2560, crop: "limit" }] }),
+              ...(kind !== "image" ? {} : { transformation: [{ width: 2560, height: 2560, crop: "limit" }] }),
             },
             (err, result) => (err || !result ? reject(err) : resolve(result)),
           )
@@ -56,7 +57,7 @@ export const POST = route(async ({ req, userId }) => {
       });
       urls.push(res.secure_url);
     } else {
-      const name = `${crypto.randomUUID()}.${IMAGE_TYPES[file.type] ?? VIDEO_TYPES[file.type]}`;
+      const name = `${crypto.randomUUID()}.${extensionFor(file.type)}`;
       const dir = path.join(process.cwd(), "public", "uploads");
       await mkdir(dir, { recursive: true });
       await writeFile(path.join(dir, name), buffer);

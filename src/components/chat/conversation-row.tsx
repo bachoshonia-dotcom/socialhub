@@ -17,7 +17,7 @@ export function ConversationAvatar({ c, className }: { c: Pick<ConversationSumma
 
 export function ConversationRow({ c, meId, onClick, active }: { c: ConversationSummary; meId?: string; onClick: () => void; active?: boolean }) {
   const last = c.lastMessage;
-  const preview = last ? `${last.senderId === meId ? "You: " : c.isGroup ? `${last.sender.name?.split(" ")[0]}: ` : ""}${last.content || "📷 Photo"}` : "Start chatting";
+  const preview = last ? `${last.senderId === meId ? "You: " : c.isGroup ? `${last.sender.name?.split(" ")[0]}: ` : ""}${last.content || (last.audioUrl ? "🎤 Voice message" : "📷 Photo")}` : "Start chatting";
   return (
     <button onClick={onClick} className={cn("flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-secondary", active && "bg-brand-light dark:bg-brand/15")}>
       <ConversationAvatar c={c} />

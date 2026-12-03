@@ -50,6 +50,13 @@ services:
         sync: false
       - key: NEXT_PUBLIC_PUSHER_CLUSTER
         value: eu
+      # ── optional: voice & video calls (LiveKit Cloud, DEPLOYMENT.md 2.5) ──
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
       # ── optional: Google login ──
       - key: GOOGLE_CLIENT_ID
         sync: false

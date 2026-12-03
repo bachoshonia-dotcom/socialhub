@@ -10,7 +10,7 @@
 
 0. [არქიტექტურა და რა დაგჭირდება](#0-არქიტექტურა-და-რა-დაგჭირდება)
 1. [ბაზა — Supabase](#1-ბაზა--supabase)
-2. [გარე სერვისები — Cloudinary, Pusher, Google](#2-გარე-სერვისები)
+2. [გარე სერვისები — Cloudinary, Pusher, Google, LiveKit (ზარები)](#2-გარე-სერვისები)
 3. [საიტი — Vercel](#3-საიტი--vercel) · ან [3R. Render.com](#3r-საიტი--rendercom)
 4. [CI/CD — GitHub Actions](#4-cicd--github-actions)
 5. [ალტერნატივა — Docker](#5-ალტერნატივა--docker)
@@ -131,6 +131,31 @@ openssl rand -base64 48
 
 ცარიელი ცვლადების შემთხვევაში „Continue with Google" ღილაკი უბრალოდ არ ჩანს.
 
+### 2.5 LiveKit (ხმოვანი და ვიდეო ზარები) — არასავალდებულო
+ზარის ხმა და ვიდეო LiveKit-ის სერვერებზე გადის. ის ზარს მობილურ ინტერნეტზე და მკაცრ Wi-Fi ქსელებშიც აკავშირებს (TURN ჩაშენებულია). დარეკვას, მიღებას და გათიშვას თავად საიტი მართავს.
+
+1. [cloud.livekit.io](https://cloud.livekit.io) → **Sign up** (უფასო **Build** გეგმა საკმარისია დასაწყებად)
+2. შექმენი პროექტი (მაგ. `socialhub`)
+3. **Settings → API Keys → Create key**
+4. გადაიწერე სამი მნიშვნელობა:
+   - **WebSocket URL** (`wss://<პროექტი>.livekit.cloud`) → `LIVEKIT_URL`
+   - **API Key** → `LIVEKIT_API_KEY`
+   - **API Secret** → `LIVEKIT_API_SECRET` (ერთხელ ჩანს, Notepad-ში შეინახე)
+5. ჩაწერე Render/Vercel-ის Environment-ში და გააკეთე redeploy.
+
+ცარიელი ცვლადების შემთხვევაში ჩატში ზარის ღილაკები უბრალოდ არ ჩანს.
+
+**რა მუშაობს:**
+- 📞 ხმოვანი და 📹 ვიდეო ზარი 1:1 ჩატში (საიტი ↔ საიტი, საიტი ↔ აპი, აპი ↔ აპი)
+- შემომავალი ზარის ფანჯარა (საიტზე ნებისმიერ გვერდზე, აპში სრულ ეკრანზე)
+- მიკროფონის/კამერის გამორთვა, კამერის გადართვა, დინამიკი (აპში)
+- ჩატში ჩნდება ჩანაწერი („Video call · 3:12", „Missed voice call") და „Call back" ღილაკი
+- ტელეფონზე push შეტყობინება „Incoming call" (Firebase-ის დაყენების შემდეგ, 6.3)
+
+> 🎤 **ხმოვანი შეტყობინებები** დამატებით არაფერს საჭიროებს: ისინი Cloudinary-ზე ინახება (2.2) და ყველა მოწყობილობაზე იკვრება (Cloudinary mp3-ად გარდაქმნის).
+
+> ⚠️ ზარებისთვის მობილურ აპს **ახალი build** სჭირდება (6.4), რადგან ზარის ნაწილი native მოდულია. EAS Update-ით (OTA) ვერ განახლდება.
+
 ---
 
 ## 3. საიტი — Vercel
@@ -178,6 +203,7 @@ git push -u origin main
 | `NEXT_PUBLIC_DEMO_MODE` | `false` | ✅ |
 | `CONTACT_EMAIL` | საკონტაქტო ელფოსტა (ჩანს /privacy და /terms გვერდებზე; store-ებს სჭირდება) | ✅ |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth | — |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | LiveKit Cloud: ხმოვანი/ვიდეო ზარები (2.5) | — |
 | `EXPO_ACCESS_TOKEN` | მხოლოდ თუ Expo-ში „Enhanced push security" ჩართე | — |
 | `NEXT_PUBLIC_IOS_APP_ID` | App Store ID (iOS აპის გამოსვლის შემდეგ — Safari-ში „Open in app" ბანერი) | — |
 
@@ -226,6 +252,9 @@ Vercel-ის ალტერნატივა. Render აპს ჩვეუ�
 | `CONTACT_EMAIL` | საკონტაქტო ელფოსტა |
 | `PUSHER_*`, `NEXT_PUBLIC_PUSHER_KEY` | Pusher — ან **დატოვე ცარიელი** |
 | `GOOGLE_CLIENT_ID` / `_SECRET` | Google — ან ცარიელი |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` | LiveKit (ზარები, 2.5) — ან ცარიელი |
+
+> უკვე გაშვებულ სერვისზე ახალი ცვლადები ხელით დაამატე: **socialhub → Environment → Add Environment Variable** → **Save, rebuild, and deploy**.
 
 `JWT_SECRET` და `CRON_SECRET` Render **თავად** აგენერირებს. `APP_URL` არ გჭირდება — აპი Render-ის მისამართს (`https://socialhub-xxxx.onrender.com`) ავტომატურად იგებს.
 
@@ -504,6 +533,7 @@ GitHub-იდან: **Actions → Mobile (EAS) → Run workflow** → `build` (
 **ფუნქციონალი**
 - [ ] `/api/health` → ok
 - [ ] ფოტო/ვიდეოს ატვირთვა (Cloudinary), real-time (Pusher), push (ტელეფონზე)
+- [ ] ხმოვანი შეტყობინება ჩატში; ზარი ორ მოწყობილობას შორის (LiveKit, 2.5)
 - [ ] პაროლის აღდგენის ლინკი სწორ დომენზე მიდის (`APP_URL`)
 - [ ] `/privacy` და `/terms` — `CONTACT_EMAIL` სწორია
 

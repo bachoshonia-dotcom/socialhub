@@ -24,7 +24,13 @@ const config: ExpoConfig = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: process.env.IOS_BUNDLE_ID ?? "com.bachoshonia.socialhub",
-    infoPlist: { ITSAppUsesNonExemptEncryption: false },
+    infoPlist: {
+      ITSAppUsesNonExemptEncryption: false,
+      NSCameraUsageDescription: "SocialHub uses the camera for video calls and for photos in posts and stories.",
+      NSMicrophoneUsageDescription: "SocialHub uses the microphone for calls and voice messages.",
+      // keep a call's audio going when the app is in the background or the screen locks
+      UIBackgroundModes: ["audio", "voip"],
+    },
   },
   android: {
     package: process.env.ANDROID_PACKAGE ?? "com.bachoshonia.socialhub",
@@ -37,6 +43,15 @@ const config: ExpoConfig = {
     // FCM credentials for push: download google-services.json from Firebase (DEPLOYMENT.md step M4)
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? undefined,
     predictiveBackGestureEnabled: false,
+    // calls + voice messages (camera/mic are also requested at runtime, the first time they're used)
+    permissions: [
+      "android.permission.CAMERA",
+      "android.permission.RECORD_AUDIO",
+      "android.permission.MODIFY_AUDIO_SETTINGS",
+      "android.permission.BLUETOOTH_CONNECT",
+      "android.permission.ACCESS_NETWORK_STATE",
+      "android.permission.INTERNET",
+    ],
   },
   web: { favicon: "./assets/favicon.png", bundler: "metro", output: "single" },
   plugins: [
@@ -45,9 +60,17 @@ const config: ExpoConfig = {
     ["expo-image-picker", {
       photosPermission: "SocialHub needs access to your photos so you can share them in posts and stories.",
       cameraPermission: "SocialHub needs the camera so you can take photos for posts and stories.",
-      microphonePermission: false,
+      // must not be `false`: that strips RECORD_AUDIO from the manifest, which calls and voice messages need
+      microphonePermission: "SocialHub uses the microphone for calls, voice messages and videos.",
     }],
     ["expo-notifications", { color: "#1877F2", defaultChannel: "default" }],
+    ["expo-audio", { microphonePermission: "SocialHub uses the microphone for calls and voice messages." }],
+    // voice & video calls (LiveKit / WebRTC)
+    ["@livekit/react-native-expo-plugin", { android: { audioType: "communication" } }],
+    ["@config-plugins/react-native-webrtc", {
+      cameraPermission: "SocialHub uses the camera for video calls.",
+      microphonePermission: "SocialHub uses the microphone for calls and voice messages.",
+    }],
     ["expo-splash-screen", { image: "./assets/splash-icon.png", backgroundColor: "#1877F2", imageWidth: 160 }],
   ],
   experiments: { typedRoutes: false },

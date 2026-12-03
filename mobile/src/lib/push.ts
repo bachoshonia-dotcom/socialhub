@@ -51,7 +51,8 @@ export async function unregisterPush() {
 /** Where a tapped notification should take the user (payload set by src/lib/push.ts on the server). */
 export function routeForNotification(data: Record<string, any> | undefined): string | null {
   if (!data) return null;
-  if (data.type === "message" && data.conversationId) return `/messages/${data.conversationId}`;
+  // calls: open the chat; the call provider sees the call is still ringing and shows the answer screen
+  if ((data.type === "message" || data.type === "call") && data.conversationId) return `/messages/${data.conversationId}`;
   if (data.postId) return `/post/${data.postId}`;
   if (data.notificationType === "friend_request" || data.notificationType === "friend_accept" || data.notificationType === "follow") return data.actorId ? `/profile/${data.actorId}` : "/friends";
   return "/notifications";

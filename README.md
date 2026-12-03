@@ -74,7 +74,8 @@ npm run dev
 | `stories` | id, user_id, media_url, text, expires_at (`now() + 24h`) |
 | `groups` | id, name, description, cover_url, privacy, owner_id |
 | `group_members` | group_id, user_id, role (`admin` / `member`) (+ status: `active` / `pending`) |
-| `messages` | id, conversation_id, sender_id, content, image_url, is_read, created_at |
+| `messages` | id, conversation_id, sender_id, content, image_url, audio_url, audio_duration, call_id, is_read, created_at |
+| `calls` | id, conversation_id, caller_id, video, status (ringing/active/ended/missed/declined), created_at, answered_at, ended_at |
 | `notifications` | id, user_id, actor_id, type, post_id, is_read |
 
 დამხმარე: `conversations`, `conversation_participants`, `post_tags`, `saved_posts`, `hidden_posts`, `reports`, `follows`, `story_views`, `listings`, `pages`, `page_follows`, `events`, `event_responses`, `password_reset_tokens`.
@@ -127,7 +128,9 @@ npm run dev
 | `/api/stories` | GET / POST | მეგობრების + ჩემი აქტიური stories / შექმნა (ვადა 24 სთ) |
 | `/api/stories/[id]` | POST / DELETE | view / like / reply · წაშლა |
 | `/api/messages` | GET | ისტორია: `?conversationId=&before=&limit=` → `{ items, nextBefore }` |
-| `/api/messages` | POST | გაგზავნა `{ conversationId \| recipientId, content, imageUrl? }` |
+| `/api/messages` | POST | გაგზავნა `{ conversationId \| recipientId, content, imageUrl?, audioUrl?, audioDuration? }` |
+| `/api/calls` | GET / POST | ზარები ჩართულია? + შემომავალი ზარები · დარეკვა `{ conversationId, video }` → `{ call, join }` (LiveKit token) |
+| `/api/calls/:id/accept` · `/decline` · `/end` | POST | მიღება (→ LiveKit token) · უარყოფა · გათიშვა (ჩატში ზარის ჩანაწერი იწერება) |
 | `/api/conversations` (+ `/[id]`, `/[id]/read`, `/[id]/typing`) | GET / POST | საუბრების სია, ჯგუფური ჩატი, წაკითხულად მონიშვნა (`is_read`), typing |
 | `/api/notifications` | GET / PATCH | სია (`?filter=unread`) / წაკითხულად მონიშვნა (`{ ids? }` — ცარიელი = ყველა) |
 | `/api/notifications/[id]` | PATCH / DELETE | ერთის მონიშვნა / წაშლა |
@@ -171,7 +174,7 @@ npm run dev
 | **Profile** | Cover + avatar (პირდაპირ ატვირთვა), Edit Profile, ტაბები Posts / About / Friends / Photos / Videos, Intro, Photos grid, Friends preview. სხვის პროფილზე: Add friend, Message, Follow, Block |
 | **Friends** | მიღებული / გაგზავნილი მოთხოვნები, People You May Know (საერთო მეგობრების მიხედვით), Add / Accept / Decline / Cancel / Unfriend / Block / Unblock / Follow |
 | **Groups** | შექმნა (Public/Private, ქავერი), ჯგუფის feed, Join/Leave, private ჯგუფში მოთხოვნები, წევრების სია, Admin პანელი (approve / decline, admin-ად დანიშვნა, წევრის წაშლა, პარამეტრების რედაქტირება, ჯგუფის წაშლა) |
-| **Messenger** | მცურავი ჩატის ფანჯრები (მაქს. 3, minimize-ით bubble-ად), ცალკე `/messages` გვერდი, ჯგუფური ჩატი, **ცოცხალი** მესიჯები, typing indicator, online წერტილი, Seen / Sent, unread badge, emoji picker, ფოტოს გაგზავნა, 👍 სწრაფი გაგზავნა |
+| **Messenger** | მცურავი ჩატის ფანჯრები (მაქს. 3, minimize-ით bubble-ად), ცალკე `/messages` გვერდი, ჯგუფური ჩატი, **ცოცხალი** მესიჯები, typing indicator, online წერტილი, Seen / Sent, unread badge, emoji picker, ფოტოს გაგზავნა, 👍 სწრაფი გაგზავნა, **🎤 ხმოვანი შეტყობინებები**, **📞 ხმოვანი და 📹 ვიდეო ზარები** (LiveKit; საიტი ↔ აპი, შემომავალი ზარის ფანჯარა, mute / კამერა / კამერის გადართვა, ზარის ჩანაწერები „Call back“ ღილაკით) |
 | **Notifications** | Bell dropdown All/Unread ფილტრით, ცალკე გვერდი. რეაქცია, კომენტარი, reply, მეგობრობა, tag, follow, share, ჯგუფი, story, event. Mark as read (ცალკე ან ყველა). **მყისიერი toast + Bell-ის რიცხვი** |
 | **Search** | Live dropdown navbar-ში, `/search` გვერდი ფილტრებით (All / Posts / People / Groups / Pages + ქალაქის ფილტრი) |
 | **Marketplace** | განცხადების დამატება (ფოტოები, ფასი, კატეგორია, მდგომარეობა, ლოკაცია), კატეგორიები, ძიება, ფასის ფილტრი, დეტალების გვერდი, „Message seller“, Mark sold / Delete |

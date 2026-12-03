@@ -8,9 +8,11 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SWRConfig } from "swr";
+import "@/lib/livekit-native"; // registers WebRTC globals for calls before anything else uses them
 import "@/lib/alert-web";
 import { fetcher } from "@/lib/api";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { CallProvider } from "@/lib/calls";
 import { registerForPush, routeForNotification } from "@/lib/push";
 import { useColors } from "@/lib/theme";
 
@@ -32,7 +34,9 @@ export default function RootLayout() {
           }}
         >
           <AuthProvider>
-            <Navigator />
+            <CallProvider>
+              <Navigator />
+            </CallProvider>
           </AuthProvider>
         </SWRConfig>
       </SafeAreaProvider>

@@ -28,8 +28,18 @@ export type Profile = Me & {
 
 export type Group = { id: string; name: string; description: string; privacy: "public" | "private"; coverUrl: string | null; memberCount: number; membership: { role: string; status: string } | null };
 
-export type Message = { id: string; content: string; imageUrl: string | null; senderId: string; isRead: boolean; createdAt: string; sender: UserLite; clientId?: string };
+export type CallLog = { id: string; video: boolean; status: string; callerId: string; answeredAt: string | null; endedAt: string | null };
+export type Message = {
+  id: string; content: string; imageUrl: string | null; senderId: string; isRead: boolean; createdAt: string; sender: UserLite; clientId?: string;
+  audioUrl?: string | null; audioDuration?: number | null; call?: CallLog | null;
+};
+/** A call as the API returns it (`peer` = the other person from my point of view). */
+export type CallInfo = {
+  id: string; conversationId: string; video: boolean; status: string; createdAt: string; answeredAt: string | null;
+  caller: UserLite; peer: UserLite; ringTimeoutMs: number;
+};
+export type CallJoin = { url: string; token: string };
 export type Conversation = {
   id: string; isGroup: boolean; name: string; imageUrl: string | null; participants: UserLite[];
-  lastMessage: { id: string; content: string; imageUrl: string | null; senderId: string; createdAt: string } | null; unread: boolean; updatedAt: string;
+  lastMessage: { id: string; content: string; imageUrl: string | null; audioUrl?: string | null; senderId: string; createdAt: string } | null; unread: boolean; updatedAt: string;
 };

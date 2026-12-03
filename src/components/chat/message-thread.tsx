@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { format, isSameDay } from "date-fns";
-import { Image as ImageIcon, Loader2, Minus, SendHorizonal, ThumbsUp, X, ArrowLeft, Info } from "lucide-react";
+import { Image as ImageIcon, Loader2, Minus, SendHorizonal, ThumbsUp, X, ArrowLeft, Info, Phone, Video, PhoneMissed, PhoneIncoming, PhoneOutgoing } from "lucide-react";
 import { useMe } from "@/hooks/use-me";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { Spinner } from "@/components/shared/spinner";
@@ -16,6 +16,9 @@ import { api, sendMessage, cn, timeAgo } from "@/lib/utils";
 import type { ConversationDetail, Message } from "@/types";
 import { ConversationAvatar } from "./conversation-row";
 import { EmojiPicker } from "./emoji-picker";
+import { VoicePlayer, VoiceRecorder } from "./voice";
+import { startCall } from "@/components/calls/call-manager";
+import { useCallStore } from "@/stores/call-store";
 
 type Typing = { userId: string; firstName: string; name?: string; avatarUrl: string | null; until: number };
 type Props = { conversationId: string; compact?: boolean; onClose?: () => void; onMinimize?: () => void; backHref?: string };
@@ -30,6 +33,8 @@ export function MessageThread({ conversationId, compact, onClose, onMinimize, ba
   const [text, setText] = useState("");
   const [pending, setPending] = useState<Message[]>([]);
   const [typing, setTyping] = useState<Record<string, Typing>>({});
+  const [recording, setRecording] = useState(false);
+  const callsEnabled = useCallStore((s) => s.enabled);
   const { upload, uploading } = useUpload();
   const fileRef = useRef<HTMLInputElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -79,6 +84,17 @@ export function MessageThread({ conversationId, compact, onClose, onMinimize, ba
 
   const typingList = Object.values(typing);
   useLayoutEffect(() => { bottomRef.current?.scrollIntoView({ block: "end" }); }, [lastId, pending.length, typingList.length]);
+
+  async function sendVoice(file: File, seconds: number) {
+    const [audioUrl] = await upload([file]);
+    if (!audioUrl) return;
+    try {
+      const msg = await sendMessage({ conversationId }, "", null, undefined, { audioUrl, audioDuration: seconds });
+      append(msg as unknown as Message);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
 
   async function send(content: string, image?: string) {
     if (!content.trim() && !image) return;
@@ -131,6 +147,16 @@ export function MessageThread({ conversationId, compact, onClose, onMinimize, ba
             </span>
           </Link>
         ) : <div className="flex-1" />}
+        {data && !data.isGroup && other && callsEnabled && (
+          <>
+            <button onClick={() => startCall(conversationId, false)} title="Start a voice call" aria-label="Start a voice call" className={cn("rounded-full text-brand hover:bg-secondary", compact ? "p-1.5" : "p-2")}>
+              <Phone className="h-5 w-5" />
+            </button>
+            <button onClick={() => startCall(conversationId, true)} title="Start a video call" aria-label="Start a video call" className={cn("rounded-full text-brand hover:bg-secondary", compact ? "p-1.5" : "p-2")}>
+              <Video className="h-5 w-5" />
+            </button>
+          </>
+        )}
         {!compact && !data?.isGroup && other && <Link href={`/profile/${other.id}`} className="rounded-full p-2 text-brand hover:bg-secondary"><Info className="h-5 w-5" /></Link>}
         {onMinimize && <button onClick={onMinimize} className="rounded-full p-1.5 text-brand hover:bg-secondary"><Minus className="h-5 w-5" /></button>}
         {onClose && <button onClick={onClose} className="rounded-full p-1.5 text-brand hover:bg-secondary"><X className="h-5 w-5" /></button>}
@@ -166,7 +192,10 @@ export function MessageThread({ conversationId, compact, onClose, onMinimize, ba
                 {!mine && <span className="w-7">{lastOfGroup && <UserAvatar user={m.sender} className="h-7 w-7" />}</span>}
                 <div className={cn("flex max-w-[75%] flex-col gap-1", mine ? "items-end" : "items-start")} title={format(new Date(m.createdAt), "PPpp")}>
                   {m.imageUrl && <SafeImg src={m.imageUrl} alt="" maxWidth={480} className="max-h-60 rounded-2xl object-cover" />}
-                  {m.content && (
+                  {m.audioUrl && <VoicePlayer src={m.audioUrl} duration={m.audioDuration} mine={mine} />}
+                  {m.call ? (
+                    <CallLogBubble m={m} meId={meId} onCallBack={callsEnabled && !data?.isGroup ? (video) => startCall(conversationId, video) : undefined} />
+                  ) : m.content && (
                     onlyEmoji ? <span className="text-4xl">{m.content}</span> : (
                       <span className={cn("whitespace-pre-wrap break-words rounded-[18px] px-3 py-2 text-[15px]", mine ? "bg-brand text-white" : "bg-secondary", m.id.startsWith("tmp") && "opacity-60")}>
                         {/^https?:\/\/\S+$/.test(m.content) ? <a href={m.content} className="underline">{m.content}</a> : m.content}
@@ -201,9 +230,13 @@ export function MessageThread({ conversationId, compact, onClose, onMinimize, ba
         className="flex items-center gap-1 p-2"
         onSubmit={(e) => { e.preventDefault(); const t = text; setText(""); send(t); }}
       >
-        <button type="button" onClick={() => fileRef.current?.click()} className="rounded-full p-1.5 text-brand hover:bg-secondary">
-          {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImageIcon className="h-5 w-5" />}
-        </button>
+        {!recording && (
+          <button type="button" onClick={() => fileRef.current?.click()} aria-label="Send a photo" className="rounded-full p-1.5 text-brand hover:bg-secondary">
+            {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImageIcon className="h-5 w-5" />}
+          </button>
+        )}
+        {!text.trim() && <VoiceRecorder onSend={sendVoice} onRecordingChange={setRecording} />}
+        {!recording && (<>
         <div className="flex flex-1 items-center rounded-full bg-secondary pl-3 pr-1">
           <input value={text} onChange={(e) => onType(e.target.value)} placeholder="Aa" className="h-9 min-w-0 flex-1 bg-transparent text-[15px] outline-none" />
           <EmojiPicker onPick={(e) => setText((t) => t + e)} />
@@ -213,6 +246,7 @@ export function MessageThread({ conversationId, compact, onClose, onMinimize, ba
         ) : (
           <button type="button" onClick={() => send("👍")} className="rounded-full p-1.5 text-brand hover:bg-secondary"><ThumbsUp className="h-5 w-5 fill-current" /></button>
         )}
+        </>)}
         <input
           ref={fileRef}
           type="file"
@@ -235,4 +269,30 @@ function PresenceLabel({ user }: { user?: { id: string; lastActiveAt?: string } 
   const lastActive = useLastActive(user);
   if (online) return <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" />Active now</span>;
   return <>{lastActive ? `Active ${timeAgo(lastActive)} ago` : "Offline"}</>;
+}
+
+/** Call log entry in the chat ("Missed video call", "Voice call · 3:12") with a call-back button. */
+function CallLogBubble({ m, meId, onCallBack }: { m: Message; meId?: string; onCallBack?: (video: boolean) => void }) {
+  const c = m.call!;
+  const missed = c.status === "missed" || c.status === "declined";
+  const outgoing = c.callerId === meId;
+  const Icon = missed && !outgoing ? PhoneMissed : outgoing ? PhoneOutgoing : PhoneIncoming;
+  // the caller sees "Missed call" as "No answer"
+  const label = outgoing && c.status === "missed" ? `${c.video ? "Video" : "Voice"} call · No answer` : m.content;
+  return (
+    <span className="flex items-center gap-3 rounded-[18px] bg-secondary px-3 py-2">
+      <span className={cn("flex h-9 w-9 items-center justify-center rounded-full", missed && !outgoing ? "bg-red-500 text-white" : "bg-muted-foreground/20")}>
+        {c.video ? <Video className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[15px] font-semibold">{label}</span>
+        <span className="block text-xs text-muted-foreground">{format(new Date(m.createdAt), "HH:mm")}</span>
+      </span>
+      {onCallBack && (
+        <button onClick={() => onCallBack(c.video)} className="ml-1 shrink-0 whitespace-nowrap rounded-full bg-background px-3 py-1 text-sm font-semibold hover:bg-background/70">
+          Call back
+        </button>
+      )}
+    </span>
+  );
 }

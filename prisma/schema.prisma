@@ -55,6 +55,7 @@ model User {
   groupMemberships   GroupMember[]
   conversations      ConversationParticipant[]
   messages           Message[]
+  calls              Call[]
   notifications      Notification[]            @relation("Recipient")
   actedNotifications Notification[]            @relation("Actor")
   pushTokens         PushToken[]
@@ -315,6 +316,7 @@ model Conversation {
   updatedAt    DateTime                  @default(now()) @map("updated_at") @db.Timestamptz(6)
   participants ConversationParticipant[]
   messages     Message[]
+  calls        Call[]
 
   @@map("conversations")
 }
@@ -338,13 +340,36 @@ model Message {
   senderId       String       @map("sender_id") @db.Uuid
   content        String       @default("")
   imageUrl       String?      @map("image_url")
+  audioUrl       String?      @map("audio_url")
+  audioDuration  Int?         @map("audio_duration") // seconds
+  callId         String?      @unique @map("call_id") @db.Uuid // call log entry ("Missed video call", "Voice call · 3:12")
   isRead         Boolean      @default(false) @map("is_read")
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  call           Call?        @relation(fields: [callId], references: [id], onDelete: SetNull)
 
   @@index([conversationId, createdAt(sort: Desc)])
   @@map("messages")
+}
+
+/// Voice / video calls (media runs through LiveKit; the room name is the call id).
+model Call {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  conversationId String       @map("conversation_id") @db.Uuid
+  callerId       String       @map("caller_id") @db.Uuid
+  video          Boolean      @default(false)
+  status         String       @default("ringing") // ringing | active | ended | missed | declined
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  answeredAt     DateTime?    @map("answered_at") @db.Timestamptz(6)
+  endedAt        DateTime?    @map("ended_at") @db.Timestamptz(6)
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  caller         User         @relation(fields: [callerId], references: [id], onDelete: Cascade)
+  message        Message?
+
+  @@index([conversationId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@map("calls")
 }
 
 // ───────────── Notifications ─────────────

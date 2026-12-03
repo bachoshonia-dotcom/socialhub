@@ -8,7 +8,8 @@ React Native app for iOS and Android, built with **Expo SDK 58** + **Expo Router
 | Feed | infinite scroll, pull-to-refresh, reactions (tap / hold for picker), double-tap ❤️, comments, "New posts" pill |
 | Stories | gradient rings, full-screen viewer (tap, hold to pause, swipe between people, swipe down to close), likes, replies |
 | Camera | new **post** or **story** straight from the camera (or gallery), profile / cover photo, photos in chat |
-| Messenger | realtime messages, typing…, Seen, optimistic send |
+| Messenger | realtime messages, typing…, Seen, optimistic send, 🎤 voice messages (expo-audio) |
+| Calls | 📞 voice + 📹 video calls (LiveKit, `@livekit/react-native`): incoming-call screen, mute, camera, flip, speaker — needs a new native build |
 | Push | Expo Push: notifications + messages, tap opens the right screen, badge count |
 | Account | privacy policy & terms, block / unblock users, report posts, **delete account** (required by both stores) |
 

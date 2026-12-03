@@ -4,7 +4,7 @@ import { sendPush } from "./push";
 import { forbidden } from "./api";
 import { assertNotBlocked } from "./privacy";
 import { publish, conversationChannel, userChannel } from "./realtime";
-import { userSelect } from "./queries";
+import { messageInclude } from "./queries";
 
 export async function getOrCreateDirectConversation(a: string, b: string) {
   if (a !== b) await assertNotBlocked(a, b);
@@ -33,14 +33,42 @@ export async function assertParticipant(conversationId: string, uid: string) {
  * (unread badge, conversation list, auto-open chat window). `clientId` is echoed back so the sender's
  * UI can swap its optimistic bubble for the real one.
  */
-export async function sendMessage(conversationId: string, senderId: string, content: string, imageUrl: string | null, clientId?: string) {
+export type MessageExtras = { audioUrl?: string | null; audioDuration?: number | null; callId?: string | null; push?: boolean };
+
+/**
+ * Cloudinary transcodes on delivery: asking for .mp3 gives one format every browser and phone can play
+ * (Chrome records webm/opus, which iOS can't play; Safari records mp4/aac).
+ */
+export function playableAudioUrl(url: string) {
+  return /^https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\//.test(url) ? url.replace(/\.(webm|ogg|m4a|mp4|aac|wav)$/i, ".mp3") : url;
+}
+
+const pushBody = (content: string, imageUrl: string | null, extras: MessageExtras) =>
+  content || (extras.audioUrl ? "🎤 Voice message" : imageUrl ? "📷 Sent a photo" : "New message");
+
+export async function sendMessage(
+  conversationId: string,
+  senderId: string,
+  content: string,
+  imageUrl: string | null,
+  clientId?: string,
+  extras: MessageExtras = {},
+) {
   const participants = await prisma.conversationParticipant.findMany({ where: { conversationId }, select: { userId: true } });
   const others = participants.map((p) => p.userId).filter((u) => u !== senderId);
   const conv = await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId }, select: { isGroup: true, name: true } });
   if (!conv.isGroup && others[0]) await assertNotBlocked(senderId, others[0]);
   const now = new Date();
   const [msg] = await prisma.$transaction([
-    prisma.message.create({ data: { conversationId, senderId, content, imageUrl }, include: { sender: { select: userSelect } } }),
+    prisma.message.create({
+      data: {
+        conversationId, senderId, content, imageUrl,
+        audioUrl: extras.audioUrl ? playableAudioUrl(extras.audioUrl) : null,
+        audioDuration: extras.audioUrl ? extras.audioDuration ?? null : null,
+        callId: extras.callId ?? null,
+      },
+      include: messageInclude,
+    }),
     prisma.conversation.update({ where: { id: conversationId }, data: { updatedAt: now } }),
     prisma.conversationParticipant.update({
       where: { conversationId_userId: { conversationId, userId: senderId } },
@@ -51,11 +79,12 @@ export async function sendMessage(conversationId: string, senderId: string, cont
   await Promise.all([
     publish(conversationChannel(conversationId), "message", payload),
     publish(others.map(userChannel), "message", { conversationId, message: payload }),
-    sendPush(others, {
-      title: conv.isGroup ? `${msg.sender.name} · ${conv.name ?? "Group"}` : msg.sender.name,
-      body: content || "📷 Sent a photo",
-      data: { type: "message", conversationId },
-    }),
+    extras.push !== false &&
+      sendPush(others, {
+        title: conv.isGroup ? `${msg.sender.name} · ${conv.name ?? "Group"}` : msg.sender.name,
+        body: pushBody(content, imageUrl, extras),
+        data: { type: "message", conversationId },
+      }),
   ]);
   return payload;
 }

@@ -76,7 +76,8 @@ async function appendFile(form: FormData, field: string, uri: string, name: stri
 export async function upload(files: { uri: string; mimeType?: string | null; fileName?: string | null }[]): Promise<string[]> {
   const items = files.map((f, i) => {
     const type = f.mimeType || "image/jpeg";
-    return { uri: f.uri, type, kind: type.startsWith("video/") ? "video" : "image", name: f.fileName || `media-${Date.now()}-${i}.${type.split("/")[1] ?? "jpg"}` };
+    const kind = type.startsWith("video/") ? "video" : type.startsWith("audio/") ? "audio" : "image";
+    return { uri: f.uri, type, kind, name: f.fileName || `media-${Date.now()}-${i}.${type.split("/")[1] ?? "jpg"}` };
   });
   if (!items.length) return [];
 

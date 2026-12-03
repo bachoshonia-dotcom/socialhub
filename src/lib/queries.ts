@@ -5,6 +5,12 @@ import { canSee, type Viewer } from "./privacy";
 /** Public user fields (never select password_hash / google_id / token_version into responses). */
 export const userSelect = { id: true, name: true, firstName: true, lastName: true, avatarUrl: true, lastActiveAt: true } as const;
 
+/** What every chat message carries: its sender and, for call log entries, the call. */
+export const messageInclude = {
+  sender: { select: userSelect },
+  call: { select: { id: true, video: true, status: true, callerId: true, answeredAt: true, endedAt: true } },
+} as const;
+
 const basePostInclude = {
   author: { select: userSelect },
   group: { select: { id: true, name: true, privacy: true } },

@@ -65,11 +65,22 @@ export type Group = {
 
 export type ConversationSummary = {
   id: string; isGroup: boolean; name: string; imageUrl: string | null; participants: UserLite[];
-  lastMessage: { id: string; content: string; imageUrl: string | null; senderId: string; isRead: boolean; createdAt: string; sender: { id: string; name: string } } | null;
+  lastMessage: { id: string; content: string; imageUrl: string | null; audioUrl?: string | null; senderId: string; isRead: boolean; createdAt: string; sender: { id: string; name: string } } | null;
   unread: boolean; updatedAt: string;
 };
 
-export type Message = { id: string; content: string; imageUrl: string | null; senderId: string; isRead: boolean; createdAt: string; sender: UserLite };
+export type CallLog = { id: string; video: boolean; status: string; callerId: string; answeredAt: string | null; endedAt: string | null };
+export type Message = {
+  id: string; content: string; imageUrl: string | null; senderId: string; isRead: boolean; createdAt: string; sender: UserLite;
+  audioUrl?: string | null; audioDuration?: number | null; call?: CallLog | null;
+};
+
+/** A call as the API returns it (`peer` is the other person from the viewer's point of view). */
+export type CallInfo = {
+  id: string; conversationId: string; video: boolean; status: string; createdAt: string; answeredAt: string | null;
+  caller: UserLite; peer: UserLite; ringTimeoutMs: number;
+};
+export type CallJoin = { url: string; token: string };
 
 export type ConversationDetail = {
   id: string; isGroup: boolean; name: string; imageUrl: string | null; participants: UserLite[];

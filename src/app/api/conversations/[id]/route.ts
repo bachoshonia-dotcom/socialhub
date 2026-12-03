@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { route, uuidParam, notFound } from "@/lib/api";
-import { userSelect } from "@/lib/queries";
+import { messageInclude, userSelect } from "@/lib/queries";
 
 /** Conversation header + latest 50 messages + typing / seen state. Older pages: GET /api/messages?before= */
 export const GET = route<{ id: string }>(async ({ params, userId: uid }) => {
@@ -8,7 +8,7 @@ export const GET = route<{ id: string }>(async ({ params, userId: uid }) => {
     where: { id: uuidParam(params.id), participants: { some: { userId: uid } } },
     include: {
       participants: { include: { user: { select: userSelect } } },
-      messages: { orderBy: { createdAt: "desc" }, take: 51, include: { sender: { select: userSelect } } },
+      messages: { orderBy: { createdAt: "desc" }, take: 51, include: messageInclude },
     },
   });
   if (!c) throw notFound("Conversation not found");

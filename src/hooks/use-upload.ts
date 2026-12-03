@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { toast } from "sonner";
-import { MAX_FILES, VIDEO_TYPES, checkMediaFile } from "@/lib/media-limits";
+import { MAX_FILES, checkMediaFile, mediaKind } from "@/lib/media-limits";
 
 type Signed = { direct: true; url: string; fields: Record<string, string | number> } | { direct: false };
 
@@ -16,7 +16,7 @@ async function uploadDirect(file: File, signed: Extract<Signed, { direct: true }
   return data.secure_url as string;
 }
 
-async function sign(kind: "image" | "video"): Promise<Signed> {
+async function sign(kind: "image" | "video" | "audio"): Promise<Signed> {
   const res = await fetch("/api/upload/sign", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind }) });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "Upload failed");
@@ -40,11 +40,11 @@ export function useUpload() {
         if (problem) throw new Error(problem);
       }
 
-      const first = await sign(list[0].type in VIDEO_TYPES ? "video" : "image");
+      const first = await sign(mediaKind(list[0].type) ?? "image");
       if (first.direct) {
         return await Promise.all(
           list.map(async (f, i) => {
-            const kind = f.type in VIDEO_TYPES ? "video" : "image";
+            const kind = mediaKind(f.type) ?? "image";
             const signed = i === 0 ? first : await sign(kind);
             if (!signed.direct) throw new Error("Upload failed");
             return uploadDirect(f, signed);
