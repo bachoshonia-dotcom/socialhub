@@ -9,7 +9,7 @@ import type { ExpoConfig } from "expo/config";
  */
 // Paste the project ID that `npx eas-cli@latest init` prints, so local CLI runs, EAS cloud builds and
 // CI all see the same value without extra env vars (it's not a secret).
-const EAS_PROJECT_ID_DEFAULT = "";
+const EAS_PROJECT_ID_DEFAULT = "2e7e9730-8542-45d7-9738-c1b6718d2264";
 const projectId = process.env.EAS_PROJECT_ID || EAS_PROJECT_ID_DEFAULT;
 
 const config: ExpoConfig = {
@@ -22,11 +22,11 @@ const config: ExpoConfig = {
   userInterfaceStyle: "automatic",
   ios: {
     supportsTablet: true,
-    bundleIdentifier: process.env.IOS_BUNDLE_ID ?? "com.socialhub.app",
+    bundleIdentifier: process.env.IOS_BUNDLE_ID ?? "com.bachoshonia.socialhub",
     infoPlist: { ITSAppUsesNonExemptEncryption: false },
   },
   android: {
-    package: process.env.ANDROID_PACKAGE ?? "com.socialhub.app",
+    package: process.env.ANDROID_PACKAGE ?? "com.bachoshonia.socialhub",
     adaptiveIcon: {
       backgroundColor: "#1877F2",
       foregroundImage: "./assets/android-icon-foreground.png",

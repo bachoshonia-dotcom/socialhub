@@ -10,12 +10,12 @@
       "distribution": "internal",
       "channel": "preview",
       "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_API_URL": "https://YOUR-APP.vercel.app" }
+      "env": { "EXPO_PUBLIC_API_URL": "https://socialhub-4i4z.onrender.com" }
     },
     "production": {
       "channel": "production",
       "autoIncrement": true,
-      "env": { "EXPO_PUBLIC_API_URL": "https://YOUR-APP.vercel.app" }
+      "env": { "EXPO_PUBLIC_API_URL": "https://socialhub-4i4z.onrender.com" }
     }
   },
   "submit": {
