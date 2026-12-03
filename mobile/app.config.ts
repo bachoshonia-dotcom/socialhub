@@ -71,6 +71,7 @@ const config: ExpoConfig = {
       cameraPermission: "SocialHub uses the camera for video calls.",
       microphonePermission: "SocialHub uses the microphone for calls and voice messages.",
     }],
+    "./plugins/with-crash-log",
     ["expo-splash-screen", { image: "./assets/splash-icon.png", backgroundColor: "#1877F2", imageWidth: 160 }],
   ],
   experiments: { typedRoutes: false },
